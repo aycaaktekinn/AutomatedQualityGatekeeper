@@ -37,7 +37,7 @@ API documentation (OpenAPI): http://localhost:8000/docs
 
 ```bash
 cd backend
-pytest --cov                     # unit, integration and contract tests, coverage gate 70%
+pytest --cov                     # unit, integration, white-box and contract tests, coverage gate 85%
 ruff check .                     # lint
 xenon --max-absolute B app       # McCabe complexity <= 10 per function
 bandit -r app -ll                # security scan
@@ -45,7 +45,8 @@ python scripts/dogfood.py        # the tool grades its own code; fails below B
 
 cd ../frontend
 npx playwright install chromium
-npx playwright test              # E2E + accessibility; needs the app running on :8000
+npx playwright test              # E2E, black-box scenarios, accessibility; app must run on :8000
+CROSS_BROWSER=1 npx playwright test   # also Firefox and WebKit (needs: npx playwright install)
 ```
 
 ## What it measures (v0.1)
@@ -69,9 +70,9 @@ backend/app/
   scoring.py        pure, deterministic scoring engine
   pipeline.py       clone -> analyse -> score -> store -> delete clone
   db.py             SQLite storage
-backend/tests/      69 tests, incl. a planted-issues reference repository
+backend/tests/      129 tests: unit, white-box (basis paths, cloner), API, planted-issues reference repo
 frontend/src/       React + TypeScript UI
-frontend/e2e/       Playwright end-to-end and accessibility tests
+frontend/e2e/       Playwright end-to-end, black-box (BB-xx) and accessibility tests
 docs/               design decisions and code review log
 ```
 
@@ -81,7 +82,17 @@ docs/               design decisions and code review log
 | --- | --- | --- |
 | G1 | `pre-commit` on each laptop | Ruff, gitleaks, large files |
 | G2 | GitHub Actions on every PR | Ruff, McCabe ≤ 10, Bandit, pip-audit, npm audit, tests + 70% coverage, own grade ≥ B, E2E + accessibility, gitleaks |
-| G3 / G4 | end of sprint / before release | see Phase 2 test plan |
+| G4 | every run, publish on `main` | hardened container start, non-root check, Trivy image scan, OWASP ZAP baseline, image pushed to GHCR |
+
+Deployment and rollback: [docs/DEPLOY.md](docs/DEPLOY.md).
+
+## Phase 4: testing and quality assurance
+
+- White-box: [basis path table](docs/phase4/basis-paths.md), `tests/test_basis_paths.py`, `tests/test_cloner.py`
+- Black-box: `frontend/e2e/blackbox.spec.ts` (BB-03, BB-07, BB-10, BB-11, BB-12, BB-13), Chromium + Firefox + WebKit in CI
+- User test: [kit](docs/phase4/user-test-kit.md) and [results](docs/phase4/user-test-results.md)
+- Defects: GitHub Issues with the *Bug report* template
+- McCabe per module: `python backend/scripts/complexity_report.py` → [report](docs/phase4/mccabe-report.md)
 
 See [docs/decisions.md](docs/decisions.md) and [docs/code-review-log.md](docs/code-review-log.md).
 

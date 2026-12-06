@@ -1,0 +1,51 @@
+name: Bug report (defect)
+description: A defect found in testing (white-box, black-box, user test) or in use
+title: "[Bug] "
+labels: ["bug", "status: new"]
+body:
+  - type: dropdown
+    id: source
+    attributes:
+      label: Found by
+      options: [White-box test, Black-box test, User test, Code review, CI / automated gate, Other]
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      description: "Critical: security, data loss or no analysis at all. High: a main use case fails. Medium: workaround exists. Low: cosmetic."
+      options: [Critical, High, Medium, Low]
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: Module
+      options: [Backend API, Cloner, Analysers, Scoring, Pipeline / stop, Database, Frontend, CI / Docker, Docs]
+    validations:
+      required: true
+  - type: input
+    id: test
+    attributes:
+      label: Test case or scenario
+      placeholder: "e.g. BB-04, TC-12, user test task G3"
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Open http://127.0.0.1:8000\n2. Paste https://github.com/...\n3. ..."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result (screenshot or log if possible)
+    validations:
+      required: true

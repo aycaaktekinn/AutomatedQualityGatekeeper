@@ -33,6 +33,12 @@ jobs:
         run: pytest --cov --cov-report=term --cov-report=xml
       - name: Dogfooding - our own grade must be B or better
         run: python scripts/dogfood.py --min-grade B
+      - name: McCabe report per module (Phase 4 iii)
+        run: python scripts/complexity_report.py > mccabe-report.md && cat mccabe-report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mccabe-report
+          path: backend/mccabe-report.md
 
   frontend:
     name: Frontend - lint, type check, build, audit
@@ -70,13 +76,13 @@ jobs:
         run: |
           npm ci
           npm run build
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium firefox webkit
       - name: Start the app
         working-directory: backend
         run: |
-          QG_MAX_ANALYSES_PER_HOUR=50 nohup uvicorn app.main:app --port 8000 > server.log 2>&1 &
+          QG_MAX_ANALYSES_PER_HOUR=300 nohup uvicorn app.main:app --port 8000 > server.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/api/health && break; sleep 1; done
-      - name: Run Playwright tests
+      - name: Run Playwright tests (Chromium, Firefox, WebKit)
         working-directory: frontend
         run: npx playwright test
       - uses: actions/upload-artifact@v4
@@ -96,15 +102,58 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  docker:
-    name: Docker image builds (NFR-07)
+  release:
+    # Quality gate G4 + deployment pipeline (Phase 4 iv).
+    # Every run: build the image, start it hardened, Trivy image scan, OWASP ZAP baseline scan.
+    # On main only, and only after every other job is green: push the image to GitHub Container Registry.
+    name: G4 release gate and image publish
+    needs: [backend, frontend, e2e, secrets]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/automatedqualitygatekeeper
+      DEPLOY_HOOK_URL: ${{ secrets.DEPLOY_HOOK_URL }}
     steps:
       - uses: actions/checkout@v5
-      - run: docker build -t quality-gatekeeper:ci .
-      - name: Container starts and answers health check
+      - name: Build image
+        run: docker build -t quality-gatekeeper:ci .
+      - name: Start container (non-root, read-only, no capabilities) and check health (NFR-07)
         run: |
           docker run -d --name qg -p 8000:8000 --read-only --cap-drop ALL \
+            --security-opt no-new-privileges:true \
             --tmpfs /work --tmpfs /tmp -v qgdata:/data quality-gatekeeper:ci
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/api/health && exit 0; sleep 1; done
           docker logs qg; exit 1
+      - name: Container runs as a non-root user (SR-01)
+        run: test "$(docker exec qg id -u)" != "0"
+      - name: Trivy image scan - fail on fixable CRITICAL vulnerabilities (R10)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.1 \
+            image --exit-code 1 --severity CRITICAL --ignore-unfixed --no-progress quality-gatekeeper:ci
+      - name: OWASP ZAP baseline scan - fail on any FAIL-level alert (R8)
+        run: |
+          mkdir -p zap && chmod 777 zap
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://127.0.0.1:8000 -r zap-report.html -J zap-report.json -I
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zap-report
+          path: zap
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Publish image (latest + commit tag, used for rollback)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          IMAGE_LC=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
+          docker tag quality-gatekeeper:ci "$IMAGE_LC:${GITHUB_SHA::7}"
+          docker tag quality-gatekeeper:ci "$IMAGE_LC:latest"
+          docker push "$IMAGE_LC:${GITHUB_SHA::7}"
+          docker push "$IMAGE_LC:latest"
+      - name: Deploy hook (optional)
+        # Set the DEPLOY_HOOK_URL secret to the deploy hook of the hosting platform (see docs/DEPLOY.md).
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.DEPLOY_HOOK_URL != ''
+        run: curl -fsS -X POST "$DEPLOY_HOOK_URL" > /dev/null && echo "Deploy triggered"
