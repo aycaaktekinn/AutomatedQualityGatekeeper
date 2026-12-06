@@ -63,8 +63,12 @@ for (const scheme of ['light', 'dark'] as const) {
 }
 
 test('results page has no serious accessibility violations (NFR-13)', async ({ page }) => {
+  // Analyse a known repository here instead of opening "the first report" in the recent list:
+  // other tests run in parallel and may leave a newer report with no findings table (e.g. BB-07).
   await page.goto('/')
-  await page.getByRole('link', { name: /View report/ }).first().click()
+  await page.getByTestId('repo-url').fill(SAMPLE_REPO)
+  await page.getByTestId('analyse').click()
+  await expect(page.getByTestId('status')).toHaveText(/Completed|Partial result/)
   await expect(page.getByTestId('findings')).toBeVisible()
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
   const serious = results.violations.filter((v) => ['serious', 'critical'].includes(v.impact ?? ''))

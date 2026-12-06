@@ -57,9 +57,10 @@ After the fix: psf/requests B (89.2), pallets/flask B (85.9), pallets/itsdangero
 | 21 | axe-core | Links inside text were distinguished only by colour | Links in running text are underlined | NFR-13 |
 | 22 | axe-core | `aria-expanded` on a table row is not allowed | Each issue has a real button that expands the code snippet | NFR-13 |
 | 23 | Playwright | Stop now asks for confirmation; tests used the old select-based filter | Tests updated; accessibility now checked in light and dark mode and on the results page | Test quality |
+| 24 | CI (Phase 4) | Results-page accessibility test opened "the first report" in the recent list; with the new black-box tests running in parallel that report could be one with no findings table, so the test failed in CI | Test analyses a known repository itself and no longer depends on test order | Test quality |
 
 ## Gate status after all rounds
 
 - Ruff: 0 issues · xenon: every function McCabe ≤ 10, average 2.6 · Bandit: 0 medium/high
-- 81 backend tests, branch coverage 89% · 7 Playwright E2E tests incl. accessibility
+- 129 backend tests, branch coverage 94.5% · 13 Playwright E2E tests incl. accessibility (Chromium, Firefox, WebKit in CI)
 - Dogfooding: our own repository scores **A (97.5)**
