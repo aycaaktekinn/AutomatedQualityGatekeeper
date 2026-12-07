@@ -29,7 +29,7 @@ jobs:
         run: bandit -r app -ll
       - name: Vulnerable dependencies (pip-audit)
         run: pip-audit -r requirements.txt
-      - name: Unit, integration and contract tests with coverage >= 70%
+      - name: Unit, integration and contract tests with coverage >= 85%
         run: pytest --cov --cov-report=term --cov-report=xml
       - name: Dogfooding - our own grade must be B or better
         run: python scripts/dogfood.py --min-grade B

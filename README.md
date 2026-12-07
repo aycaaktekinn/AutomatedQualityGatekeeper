@@ -81,7 +81,7 @@ docs/               design decisions and code review log
 | Gate | Where | Checks |
 | --- | --- | --- |
 | G1 | `pre-commit` on each laptop | Ruff, gitleaks, large files |
-| G2 | GitHub Actions on every PR | Ruff, McCabe ≤ 10, Bandit, pip-audit, npm audit, tests + 70% coverage, own grade ≥ B, E2E + accessibility, gitleaks |
+| G2 | GitHub Actions on every PR | Ruff, McCabe ≤ 10, Bandit, pip-audit, npm audit, tests + 85% coverage, own grade ≥ B, E2E + accessibility, gitleaks |
 | G4 | every run, publish on `main` | hardened container start, non-root check, Trivy image scan, OWASP ZAP baseline, image pushed to GHCR |
 
 Deployment and rollback: [docs/DEPLOY.md](docs/DEPLOY.md).
