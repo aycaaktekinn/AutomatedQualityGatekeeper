@@ -13,6 +13,21 @@ class AnalysisRequest(BaseModel):
     repo_url: str = Field(..., max_length=200, examples=["https://github.com/pallets/itsdangerous"])
 
 
+class RegisterRequest(BaseModel):
+    username: str = Field(..., min_length=3, max_length=32, pattern=r"^[A-Za-z0-9_.-]+$", examples=["ayca"])
+    password: str = Field(..., min_length=8, max_length=128)
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(..., min_length=1, max_length=64)
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+class UserOut(BaseModel):
+    username: str
+    created_at: str
+
+
 class AnalysisCreated(BaseModel):
     id: str
     status: Status

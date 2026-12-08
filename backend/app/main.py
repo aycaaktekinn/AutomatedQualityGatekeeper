@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__, config
 from .api import router
+from .auth import router as auth_router
 from .db import Database
 
 logging.basicConfig(level=logging.INFO, format='{"level":"%(levelname)s","logger":"%(name)s","msg":"%(message)s"}')
@@ -42,6 +43,7 @@ def create_app(db: Database | None = None, fetcher=None) -> FastAPI:
         response.headers.update(SECURITY_HEADERS)
         return response
 
+    app.include_router(auth_router)
     app.include_router(router)
     _mount_frontend(app)
     return app

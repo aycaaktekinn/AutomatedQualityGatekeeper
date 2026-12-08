@@ -5,12 +5,10 @@ import sys
 import time
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app import config
 from app.control import Cancelled, RunControl, TimedOut, request_cancel, run_process
 from app.db import Database
-from app.main import create_app
 from app.pipeline import run_analysis
 from app.repo_url import parse_repo_url
 
@@ -92,16 +90,10 @@ def test_stage_is_reported(tmp_path, sample_repo, copy_fetcher):
     assert db.get_analysis(analysis_id)["stage"] == "Done"
 
 
-@pytest.fixture
-def client(tmp_path, sample_repo, copy_fetcher):
-    app = create_app(db=Database(tmp_path / "api.sqlite3"), fetcher=copy_fetcher(sample_repo))
-    with TestClient(app) as test_client:
-        yield test_client
-
-
 def test_cancel_endpoint(client):
     db = client.app.state.db
-    analysis_id = db.create_analysis(REF.html_url, "test")  # still queued
+    alice = db.get_user_by_username("alice")["id"]
+    analysis_id = db.create_analysis(REF.html_url, "test", alice)  # still queued
     response = client.post(f"/api/analyses/{analysis_id}/cancel")
     assert response.status_code == 200
     assert response.json()["status"] == "cancelled"

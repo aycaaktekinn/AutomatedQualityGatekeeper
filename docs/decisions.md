@@ -57,3 +57,11 @@ Two pages do not justify a dependency; fewer dependencies means a smaller attack
 - **Options:** (a) paste the Stitch HTML with its Tailwind and Google Fonts CDN links; (b) rebuild the design with our own CSS and bundled fonts.
 - **Chosen:** (b).
 - **Why:** (a) would require loosening the Content-Security-Policy (R8) and would make the UI depend on third-party servers. Elements of the design with no real data behind them were left out on purpose.
+
+## D11. User accounts: every analysis is private to its owner (v0.3)
+
+- **Options:** (a) keep anonymous use and hide nothing; (b) accounts with an external identity provider (GitHub OAuth); (c) built-in username + password accounts.
+- **Chosen:** (c).
+- **Why:** users must see only their own analyses (TC-11). (b) needs a registered OAuth app and secrets per deployment; (c) keeps the single-container setup and adds no dependency.
+- **How:** passwords are salted `scrypt` hashes (Python standard library). A session is a random token in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` over HTTPS); only its SHA-256 hash is stored, so a copy of the database holds no usable session. Every analysis endpoint needs a session and filters by owner; another user's analysis answers `404` exactly like a missing one. Analyses created before v0.3 have no owner and are visible to nobody.
+- **Limits:** 5 analyses per user per hour (SR-05, was per address), 10 failed sign-ins per address per 15 minutes, 5 new accounts per address per hour. `QG_ALLOW_SIGNUP=false` closes sign-up.

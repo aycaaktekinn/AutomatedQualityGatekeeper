@@ -11,7 +11,7 @@ ghcr.io/aycaaktekinn/automatedqualitygatekeeper:<commit>   # every build, for ro
 ## Pipeline (`.github/workflows/ci.yml`, job `release`)
 
 1. A pull request is merged into `main`.
-2. Gate G2 runs: lint, McCabe <= 10, Bandit, audits, 129 backend tests with coverage >= 85%,
+2. Gate G2 runs: lint, McCabe <= 10, Bandit, audits, 163 backend tests with coverage >= 85%,
    dogfooding, Playwright on Chromium, Firefox and WebKit, gitleaks.
 3. Gate G4 runs only if G2 is green:
    - the image is built and started hardened (non-root, read-only, no Linux capabilities);

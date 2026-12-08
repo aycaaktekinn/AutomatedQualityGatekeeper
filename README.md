@@ -33,6 +33,13 @@ npm run dev
 
 API documentation (OpenAPI): http://localhost:8000/docs
 
+## User accounts (v0.3)
+
+Sign up with a username and password; each user sees only the analyses they started.
+Settings (environment variables): `QG_ALLOW_SIGNUP` (default `true`), `QG_SESSION_DAYS` (default `30`),
+`QG_MAX_ANALYSES_PER_HOUR` (per user, default `5`), `QG_MAX_REGISTRATIONS_PER_HOUR` (per address, default `5`).
+Design: [docs/decisions.md](docs/decisions.md) D11.
+
 ## Test it
 
 ```bash
@@ -67,10 +74,11 @@ backend/app/
   repo_url.py       strict GitHub URL validation (SSRF / injection protection)
   cloner.py         secure shallow clone and file limits
   analyzers/        one adapter per tool, common Finding schema
+  auth.py           user accounts: sign-up, sign-in, cookie sessions
   scoring.py        pure, deterministic scoring engine
   pipeline.py       clone -> analyse -> score -> store -> delete clone
   db.py             SQLite storage
-backend/tests/      129 tests: unit, white-box (basis paths, cloner), API, planted-issues reference repo
+backend/tests/      163 tests: unit, white-box (basis paths, cloner), API, planted-issues reference repo
 frontend/src/       React + TypeScript UI
 frontend/e2e/       Playwright end-to-end, black-box (BB-xx) and accessibility tests
 docs/               design decisions and code review log

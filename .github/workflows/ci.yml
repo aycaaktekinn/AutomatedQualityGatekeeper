@@ -80,7 +80,7 @@ jobs:
       - name: Start the app
         working-directory: backend
         run: |
-          QG_MAX_ANALYSES_PER_HOUR=300 nohup uvicorn app.main:app --port 8000 > server.log 2>&1 &
+          QG_MAX_ANALYSES_PER_HOUR=300 QG_MAX_REGISTRATIONS_PER_HOUR=1000 nohup uvicorn app.main:app --port 8000 > server.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/api/health && break; sleep 1; done
       - name: Run Playwright tests (Chromium, Firefox, WebKit)
         working-directory: frontend

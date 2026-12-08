@@ -293,6 +293,16 @@ code { font-size: 12.5px; }
 .trend-line { fill: none; stroke: var(--primary); stroke-width: 2.5; }
 .trend-dot { fill: var(--surface); stroke: var(--primary); stroke-width: 2; }
 
+/* --- sign in / create account --------------------------------------------- */
+.auth { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.auth-card { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 14px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-size: 13px; font-weight: 600; }
+.field input { height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); color: var(--text); font-size: 14px; }
+.field input:focus { outline: 0; border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 20%, transparent); }
+.auth-card .form-error { margin-top: 0; }
+
 /* --- responsive ---------------------------------------------------------- */
 @media (max-width: 1024px) {
   .grid-3 { grid-template-columns: 1fr; }

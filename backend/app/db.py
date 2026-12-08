@@ -39,6 +39,17 @@ CREATE TABLE IF NOT EXISTS findings (
 );
 CREATE INDEX IF NOT EXISTS idx_findings_analysis ON findings(analysis_id);
 CREATE INDEX IF NOT EXISTS idx_analyses_client_created ON analyses(client, created_at);
+CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at TEXT NOT NULL
+);
 """
 
 _UPDATABLE = ("status", "stage", "commit_sha", "grade", "overall", "scores", "tools", "stats", "error",
@@ -68,6 +79,9 @@ class Database:
             columns = {row["name"] for row in conn.execute("PRAGMA table_info(analyses)")}
             if "stage" not in columns:  # databases created by v0.1
                 conn.execute("ALTER TABLE analyses ADD COLUMN stage TEXT")
+            if "user_id" not in columns:  # databases created before user accounts (v0.3)
+                conn.execute("ALTER TABLE analyses ADD COLUMN user_id TEXT")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_analyses_user_created ON analyses(user_id, created_at)")
 
     @contextmanager
     def _connect(self):
@@ -81,12 +95,13 @@ class Database:
             conn.close()
 
     # --- analyses -------------------------------------------------------
-    def create_analysis(self, repo_url: str, client: str) -> str:
+    def create_analysis(self, repo_url: str, client: str, user_id: str | None = None) -> str:
         analysis_id = str(uuid.uuid4())  # random IDs, not sequential (R7)
         with self._connect() as conn:
             conn.execute(
-                "INSERT INTO analyses (id, repo_url, client, status, created_at) VALUES (?, ?, ?, 'queued', ?)",
-                (analysis_id, repo_url, client, now_iso()),
+                "INSERT INTO analyses (id, repo_url, client, user_id, status, created_at) "
+                "VALUES (?, ?, ?, ?, 'queued', ?)",
+                (analysis_id, repo_url, client, user_id, now_iso()),
             )
         return analysis_id
 
@@ -101,26 +116,32 @@ class Database:
         with self._connect() as conn:
             conn.execute(_UPDATE_SQL, (*values, analysis_id))
 
-    def get_analysis(self, analysis_id: str) -> dict | None:
+    def get_analysis(self, analysis_id: str, user_id: str | None = None) -> dict | None:
+        """With user_id: only that user's analysis (TC-11), otherwise any (internal use by the pipeline)."""
         with self._connect() as conn:
-            row = conn.execute("SELECT * FROM analyses WHERE id = ?", (analysis_id,)).fetchone()
+            if user_id is None:
+                row = conn.execute("SELECT * FROM analyses WHERE id = ?", (analysis_id,)).fetchone()
+            else:
+                row = conn.execute("SELECT * FROM analyses WHERE id = ? AND user_id = ?",
+                                   (analysis_id, user_id)).fetchone()
         return _row_to_analysis(row) if row else None
 
-    def list_analyses(self, limit: int = 20) -> list[dict]:
+    def list_analyses(self, user_id: str, limit: int = 20) -> list[dict]:
         with self._connect() as conn:
-            rows = conn.execute("SELECT * FROM analyses ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
+            rows = conn.execute("SELECT * FROM analyses WHERE user_id = ? ORDER BY created_at DESC LIMIT ?",
+                                (user_id, limit)).fetchall()
         return [_row_to_analysis(r) for r in rows]
 
-    def history_for_repo(self, repo_url: str, limit: int = 20) -> list[dict]:
+    def history_for_repo(self, repo_url: str, user_id: str, limit: int = 20) -> list[dict]:
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT * FROM analyses WHERE repo_url = ? AND status IN ('completed', 'partial') "
-                "ORDER BY created_at DESC LIMIT ?", (repo_url, limit)).fetchall()
+                "SELECT * FROM analyses WHERE repo_url = ? AND user_id = ? AND status IN ('completed', 'partial') "
+                "ORDER BY created_at DESC LIMIT ?", (repo_url, user_id, limit)).fetchall()
         return [_row_to_analysis(r) for r in rows]
 
-    def delete_analysis(self, analysis_id: str) -> bool:
+    def delete_analysis(self, analysis_id: str, user_id: str) -> bool:
         with self._connect() as conn:
-            cursor = conn.execute("DELETE FROM analyses WHERE id = ?", (analysis_id,))
+            cursor = conn.execute("DELETE FROM analyses WHERE id = ? AND user_id = ?", (analysis_id, user_id))
         return cursor.rowcount > 0
 
     def mark_cancelled(self, analysis_id: str) -> bool:
@@ -135,10 +156,10 @@ class Database:
         with self._connect() as conn:
             return conn.execute("SELECT COUNT(*) FROM analyses WHERE status IN ('queued', 'running')").fetchone()[0]
 
-    def count_recent_for_client(self, client: str, since_iso: str) -> int:
+    def count_recent_for_user(self, user_id: str, since_iso: str) -> int:
         with self._connect() as conn:
-            return conn.execute("SELECT COUNT(*) FROM analyses WHERE client = ? AND created_at >= ?",
-                                (client, since_iso)).fetchone()[0]
+            return conn.execute("SELECT COUNT(*) FROM analyses WHERE user_id = ? AND created_at >= ?",
+                                (user_id, since_iso)).fetchone()[0]
 
     def fail_interrupted(self) -> int:
         """NFR-15: on start-up, jobs left 'running' by a crash are marked failed."""
@@ -147,6 +168,41 @@ class Database:
                 "UPDATE analyses SET status = 'failed', error = 'Interrupted by a server restart.', "
                 "finished_at = ? WHERE status IN ('queued', 'running')", (now_iso(),))
         return cursor.rowcount
+
+    # --- users and sessions ----------------------------------------------
+    def create_user(self, username: str, password_hash: str) -> dict | None:
+        """None if the username is taken (case-insensitive)."""
+        user = {"id": str(uuid.uuid4()), "username": username, "created_at": now_iso()}
+        try:
+            with self._connect() as conn:
+                conn.execute("INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)",
+                             (user["id"], username, password_hash, user["created_at"]))
+        except sqlite3.IntegrityError:
+            return None
+        return user
+
+    def get_user_by_username(self, username: str) -> dict | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+        return dict(row) if row else None
+
+    def create_session(self, token_hash: str, user_id: str, expires_at: str) -> None:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM sessions WHERE expires_at < ?", (now_iso(),))
+            conn.execute("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
+                         (token_hash, user_id, expires_at))
+
+    def get_session_user(self, token_hash: str) -> dict | None:
+        """The user of a valid, unexpired session; never returns the password hash."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT u.id, u.username, u.created_at FROM sessions s JOIN users u ON u.id = s.user_id "
+                "WHERE s.token_hash = ? AND s.expires_at > ?", (token_hash, now_iso())).fetchone()
+        return dict(row) if row else None
+
+    def delete_session(self, token_hash: str) -> None:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
 
     # --- findings -------------------------------------------------------
     def add_findings(self, analysis_id: str, findings: list[dict]) -> None:
@@ -181,6 +237,7 @@ class Database:
 def _row_to_analysis(row: sqlite3.Row) -> dict:
     data = dict(row)
     data.pop("client", None)  # never exposed through the API
+    data.pop("user_id", None)
     for key in ("scores", "tools", "stats"):
         data[key] = json.loads(data[key]) if data[key] else None
     return data

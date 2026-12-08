@@ -1,19 +1,11 @@
 """REST API behaviour, including security requirements SR-04, SR-05 and FR-13."""
 
-import pytest
 from fastapi.testclient import TestClient
 
 from app.db import Database
 from app.main import create_app
 
 URL = "https://github.com/example/sample"
-
-
-@pytest.fixture
-def client(tmp_path, sample_repo, copy_fetcher):
-    app = create_app(db=Database(tmp_path / "api.sqlite3"), fetcher=copy_fetcher(sample_repo))
-    with TestClient(app) as test_client:
-        yield test_client
 
 
 def submit(client, url=URL):
@@ -59,7 +51,7 @@ def test_invalid_filter_value_rejected(client):
 
 
 def test_unknown_analysis_returns_404(client):
-    """TC-11 (until accounts exist): unknown or foreign IDs reveal nothing."""
+    """TC-11: unknown IDs reveal nothing (foreign IDs: tests/test_auth.py)."""
     response = client.get("/api/analyses/00000000-0000-0000-0000-000000000000")
     assert response.status_code == 404
 

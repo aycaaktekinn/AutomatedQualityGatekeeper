@@ -147,9 +147,9 @@ function RecentAnalyses() {
   return (
     <section className="card section" id="recent">
       <div className="section-head">
-        <h2>Recent analyses {recent && <span className="chip mono">{recent.length}</span>}</h2>
+        <h2>Your analyses {recent && <span className="chip mono">{recent.length}</span>}</h2>
       </div>
-      {recent && recent.length === 0 && <p className="muted">No analyses yet. Paste a repository above to start.</p>}
+      {recent && recent.length === 0 && <p className="muted">You have no analyses yet. Paste a repository above to start. Only you can see your analyses.</p>}
       {recent && recent.length > 0 && (
         <div className="table-wrap">
           <table className="table" data-testid="recent-list">

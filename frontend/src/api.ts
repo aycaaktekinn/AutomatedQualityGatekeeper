@@ -44,6 +44,14 @@ export interface Finding {
   snippet: string
 }
 
+export interface User {
+  username: string
+  created_at: string
+}
+
+// Fired when the session is missing or expired, so the app can show the sign-in page.
+export const UNAUTHORIZED_EVENT = 'qg:unauthorized'
+
 export const FINAL_STATUSES: Status[] = ['completed', 'partial', 'failed', 'cancelled']
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -51,6 +59,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
     headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
   })
+  if (response.status === 401 && !path.startsWith('/api/auth/')) {
+    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
+  }
   if (!response.ok) {
     let detail = `Request failed (${response.status}).`
     try {
@@ -64,7 +75,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (response.status === 204 ? undefined : await response.json()) as T
 }
 
+const credentials = (username: string, password: string) => JSON.stringify({ username, password })
+
 export const api = {
+  me: () => request<User>('/api/auth/me'),
+  login: (username: string, password: string) =>
+    request<User>('/api/auth/login', { method: 'POST', body: credentials(username, password) }),
+  register: (username: string, password: string) =>
+    request<User>('/api/auth/register', { method: 'POST', body: credentials(username, password) }),
+  logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
   createAnalysis: (repoUrl: string) =>
     request<{ id: string; status: Status }>('/api/analyses', {
       method: 'POST',

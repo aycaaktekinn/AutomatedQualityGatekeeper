@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import AxeBuilder from '@axe-core/playwright'
 
 const SAMPLE_REPO = process.env.E2E_SAMPLE_REPO ?? 'https://github.com/pallets/itsdangerous'

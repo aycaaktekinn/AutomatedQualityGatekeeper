@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 
 // Phase 4 black-box scenarios (BB-xx in the Phase 4 plan). They only use what a
 // user sees: input, buttons and visible text. No knowledge of the code.
